@@ -10,16 +10,9 @@ from config import DEFAULT_VOLUME_STEP
 
 log = logging.getLogger(__name__)
 
-# Windows multimedia virtual-key codes.
-VK_VOLUME_MUTE = 0xAD
-VK_VOLUME_DOWN = 0xAE
-VK_VOLUME_UP = 0xAF
-
-KEYEVENTF_KEYUP = 0x0002
-
 
 class SystemController:
-    """Fixed Windows actions. No arbitrary user-provided commands are executed."""
+    """Fixed Windows actions with direct Windows audio endpoint control."""
 
     def execute(self, action: str) -> tuple[bool, str]:
         if os.name != "nt":
@@ -36,7 +29,6 @@ class SystemController:
                 ok = ctypes.windll.powrprof.SetSuspendState(
                     False, False, False
                 )
-
                 return (
                     bool(ok),
                     "Putting Windows to sleep."
@@ -85,51 +77,44 @@ class SystemController:
             log.exception("System action failed: %s", action)
             return False, f"System action failed: {exc}"
 
-    @staticmethod
-    def _press_key(virtual_key: int) -> None:
-        """Simulate a Windows multimedia key press."""
-        user32 = ctypes.windll.user32
-
-        user32.keybd_event(
-            virtual_key, 0, 0, 0
-        )
-
-        user32.keybd_event(
-            virtual_key, 0, KEYEVENTF_KEYUP, 0
-        )
-
     def _volume(self, action: str) -> tuple[bool, str]:
         try:
+            from pycaw.pycaw import AudioUtilities
+
+            # Current pycaw API: GetSpeakers() returns an AudioDevice.
+            device = AudioUtilities.GetSpeakers()
+            volume = device.EndpointVolume
+
             if action == "mute":
-                self._press_key(VK_VOLUME_MUTE)
-                return True, "Mute key pressed."
+                volume.SetMute(1, None)
+                return True, "Audio muted."
 
             if action == "unmute":
-                # Volume Up also unmutes Windows if audio is muted.
-                self._press_key(VK_VOLUME_UP)
-                return True, "Unmute requested."
+                volume.SetMute(0, None)
+                return True, "Audio unmuted."
 
-            # Approximate DEFAULT_VOLUME_STEP using media-key presses.
-            # Each press changes the Windows master volume by a small step.
-            presses = max(
-                1,
-                min(10, round(DEFAULT_VOLUME_STEP / 2))
-            )
-
-            virtual_key = (
-                VK_VOLUME_UP
-                if action == "volume_up"
-                else VK_VOLUME_DOWN
-            )
-
-            for _ in range(presses):
-                self._press_key(virtual_key)
+            current = volume.GetMasterVolumeLevelScalar()
+            delta = max(0.01, min(1.0, DEFAULT_VOLUME_STEP / 100))
 
             if action == "volume_up":
-                return True, "Volume increased."
+                updated = min(1.0, current + delta)
+                volume.SetMasterVolumeLevelScalar(updated, None)
+                return True, f"Volume increased to {round(updated * 100)}%."
 
-            return True, "Volume decreased."
+            if action == "volume_down":
+                updated = max(0.0, current - delta)
+                volume.SetMasterVolumeLevelScalar(updated, None)
+                return True, f"Volume decreased to {round(updated * 100)}%."
+
+            return False, "Unsupported volume action."
+
+        except ImportError:
+            log.exception("pycaw or comtypes is not installed")
+            return False, (
+                "Volume control requires pycaw and comtypes. "
+                "Install them using: pip install pycaw comtypes"
+            )
 
         except Exception as exc:
-            log.exception("Volume simulation failed")
+            log.exception("Volume control failed")
             return False, f"Volume control failed: {exc}"
