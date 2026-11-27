@@ -1,0 +1,10 @@
+# Core automation uses the Python standard library.
+# Windows volume control:
+pycaw>=20240210; platform_system == "Windows"
+comtypes>=1.4.0; platform_system == "Windows"
+# Optional temporary speech testing:
+faster-whisper>=1.1.0
+sounddevice>=0.5.0
+scipy>=1.13.0
+# Optional .lnk shortcut resolution (os.startfile works without this):
+pywin32>=306; platform_system == "Windows"
