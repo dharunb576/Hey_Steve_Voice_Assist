@@ -10,6 +10,18 @@ from speech.audio_devices import (
 )
 from speech.audio_engine import AudioEngine, AudioEngineConfig
 from speech.ring_buffer import RingBuffer
+from speech.wake_word import (
+    OpenWakeWordBackend,
+    VoskWakeWordBackend,
+    WakeWordBackend,
+    WakeWordConfig,
+    WakeWordConfigurationError,
+    WakeWordDetector,
+    WakeWordError,
+    WakeWordEvent,
+    WakeWordModelError,
+    create_wake_word_backend,
+)
 
 __all__ = [
     "AudioConfigurationError",
@@ -19,7 +31,17 @@ __all__ = [
     "AudioEngineConfig",
     "AudioEngineError",
     "AudioStreamError",
+    "OpenWakeWordBackend",
     "RingBuffer",
+    "VoskWakeWordBackend",
+    "WakeWordBackend",
+    "WakeWordConfig",
+    "WakeWordConfigurationError",
+    "WakeWordDetector",
+    "WakeWordError",
+    "WakeWordEvent",
+    "WakeWordModelError",
+    "create_wake_word_backend",
     "get_default_input_device",
     "list_input_devices",
     "resolve_input_device",

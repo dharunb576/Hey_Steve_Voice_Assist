@@ -121,7 +121,73 @@ Run all automated unit tests (Phase 1 router/validation + Phase 2 mocked audio e
 ```
 
 ## Known Limitations (Phase 2)
-- Wake-word detection ("Hey Steve") is not implemented yet (Phase 3).
-- Background audio capture is not wired into `main.py` command execution yet (Phase 3).
 - Physical USB/Bluetooth microphone hot-unplug behavior depends on Windows PortAudio host API driver reporting and should be verified manually if using external hot-pluggable mics.
 - Some Windows WASAPI devices reject 16,000 Hz directly (e.g., 48,000 Hz native); `AudioEngine` handles this automatically via off-callback resampling unless `allow_sample_rate_fallback=False`.
+
+---
+
+## Phase 3: Wake-Word Detection ("Hey Steve")
+
+### Engine Selection & Honest Model Support
+Phase 3 (`speech/wake_word.py`) connects to Phase 2's `AudioEngine` (reusing the single persistent microphone stream) and supports two local, CPU-only, offline backends:
+1. **`vosk` (Default for `"Hey Steve"` without custom training)**:
+   - Uses `vosk` (`vosk-model-small-en-us-0.15`, ~40 MB) in full-vocabulary streaming mode with word-boundary phrase matching and an RMS silence pre-gate (`vad_pre_gate=True`).
+   - Detects **"Hey Steve"** directly out of the box with zero custom model training, low idle CPU (~1.6%–3.1%), ~169 MB RAM, and no GPU usage.
+2. **`openwakeword` (ONNX Runtime CPU backend)**:
+   - Supports custom trained `.onnx` models (`data/models/hey_steve.onnx`) or built-in pretrained models (e.g. `hey_jarvis`, `hey_mycroft`, `alexa`).
+   - **Important limitation**: `openWakeWord` does **not** ship a pretrained `"Hey Steve"` model. Unless you train and supply a custom `hey_steve.onnx`, `openwakeword` only detects its pretrained phrases (such as `"hey_jarvis"`).
+
+### Installation & Model Setup (PowerShell)
+```powershell
+.\.venv\Scripts\Activate.ps1
+pip install vosk scikit-learn requests
+# On Python 3.12 Windows, install openWakeWord without tflite-runtime:
+pip install --no-deps "openwakeword>=0.5.0"
+
+# Download the offline Vosk English model (~40 MB) into data/models/:
+.\.venv\Scripts\python.exe scripts\verify_wake_word.py --download-vosk-model
+
+# Optional: download openWakeWord ONNX models:
+.\.venv\Scripts\python.exe scripts\verify_wake_word.py --download-openwakeword-models
+```
+
+### Configuration (`config.py` / Environment Variables)
+- `HEY_STEVE_WAKE_WORD_ENABLED` (default `true`)
+- `HEY_STEVE_WAKE_WORD_BACKEND` (`vosk`, `openwakeword`, or `auto`; default `vosk`)
+- `HEY_STEVE_WAKE_WORD_PHRASE` (default `hey steve`)
+- `HEY_STEVE_WAKE_WORD_MODEL_PATH` (default `data/models/vosk-model-small-en-us-0.15` for Vosk, or `.onnx` / pretrained name for openWakeWord)
+- `HEY_STEVE_WAKE_WORD_THRESHOLD` (default `0.5`) & `HEY_STEVE_WAKE_WORD_SENSITIVITY` (default `0.5`)
+- `HEY_STEVE_WAKE_WORD_COOLDOWN_SECONDS` (default `2.0`)
+- `HEY_STEVE_WAKE_WORD_CONSECUTIVE_HITS` (default `1`)
+- `HEY_STEVE_WAKE_WORD_PRE_WAKE_SECONDS` (default `2.0` captured from Phase 2's `RingBuffer` only when triggered)
+- `HEY_STEVE_WAKE_WORD_VAD_PRE_GATE` (default `true`) & `HEY_STEVE_WAKE_WORD_VAD_RMS_THRESHOLD` (default `120.0`)
+- `HEY_STEVE_WAKE_WORD_DEBUG` (default `false`)
+
+### Pre-Wake Buffer Strategy
+During idle listening, no duplicate audio buffer is maintained. Only when `"Hey Steve"` is detected does `WakeWordDetector` copy the last `pre_wake_audio_seconds` (2.0s) from Phase 2's `RingBuffer` into `WakeWordEvent.pre_wake_audio`. Meanwhile `AudioEngine` keeps streaming post-wake speech continuously so Phase 4 can capture the command immediately without missing words.
+
+### Manual Wake-Word Testing Commands
+```powershell
+# 1. Automated unit tests (Phase 1 + Phase 2 + Phase 3)
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
+# 2. Live interactive listening for "Hey Steve" (Vosk offline)
+.\.venv\Scripts\python.exe scripts\verify_wake_word.py --listen
+
+# 3. Live listening with debug partial transcripts & custom cooldown/sensitivity
+.\.venv\Scripts\python.exe scripts\verify_wake_word.py --listen --cooldown 2.0 --sensitivity 0.5 --debug
+
+# 4. Timed CPU/RAM/latency benchmark (e.g., 20 seconds)
+.\.venv\Scripts\python.exe scripts\verify_wake_word.py --benchmark-seconds 20
+
+# 5. Optional: test openWakeWord pretrained proxy model ("Hey Jarvis")
+.\.venv\Scripts\python.exe scripts\verify_wake_word.py --backend openwakeword --model-path hey_jarvis --listen
+```
+
+### Troubleshooting
+- **Model not found**: Run `.\.venv\Scripts\python.exe scripts\verify_wake_word.py --download-vosk-model`.
+- **High room fan noise skipping/not triggering**: Lower or disable the RMS pre-gate (`--no-vad-gate` or tune `HEY_STEVE_WAKE_WORD_VAD_RMS_THRESHOLD`), or increase `--sensitivity 0.7`.
+- **Repeated triggers on one phrase**: Increase `--cooldown 3.0` or `--consecutive-hits 2`.
+
+### Phase 3 Status
+Completed (wake-word event system ready; Phase 4 continuous Whisper transcription + command handoff not yet wired into `main.py`).

@@ -43,3 +43,33 @@ Connect the Phase 3 wake-word detector (e.g., `openWakeWord`) to `AudioEngine`:
 1. Start `AudioEngine` with `sample_rate=16000`, `channels=1`, `dtype="int16"`, `chunk_size=1280` (80ms) or `512`/`1024` (with small frame accumulator).
 2. Read chunks in a consumer thread via `engine.get_audio_chunk(timeout=0.2)` and feed them to the wake-word model.
 3. On wake-word detection, optionally pull pre-wake audio context with `engine.get_recent_audio(seconds=...)`, capture the command utterance, transcribe via `SpeechRecognizer`, and pass the recognized text to `Assistant.handle(text)`.
+
+---
+
+## Phase 3 — Wake-Word Detection
+Status: Implemented and verified locally on Windows 11 (`ASUS TUF Gaming A15`, Python 3.12 `.venv`).
+
+### Implemented in Phase 3
+- `speech/wake_word.py`: `WakeWordConfig`, `WakeWordEvent`, `WakeWordDetector`, `VoskWakeWordBackend`, `OpenWakeWordBackend`, and `create_wake_word_backend`.
+- `config.py` & `speech/__init__.py`: Centralized `WAKE_WORD_*` settings and public exports.
+- `tests/test_wake_word.py`: 8 unit tests covering config/sensitivity, word-boundary matching, Phase 2 `AudioEngine` stream reuse (single `InputStream`), `pre_wake_audio` snapshot, cooldown/consecutive-hit suppression, error containment, `openWakeWord` 1280-sample framing, and `Vosk` silence gating.
+- `scripts/verify_wake_word.py`: Model downloader (`--download-vosk-model`, `--download-openwakeword-models`), interactive `--listen` tester, and `--benchmark-seconds` profiler.
+
+### Engine Evaluation & Design Findings
+- `openWakeWord` (`openwakeword 0.6.0` installed with `--no-deps` + `onnxruntime 1.32.0` + `scikit-learn`) works cleanly on Windows Python 3.12 CPU-only, but **does not ship a pretrained `"Hey Steve"` model** (confirmed via SAPI speech test: `hey_jarvis` triggered at `0.965`, while `"Hey Steve"` scored `0`).
+- `vosk` (`vosk 0.3.45` + `vosk-model-small-en-us-0.15`) detects `"Hey Steve"` directly offline with zero custom training.
+- Testing on synthesized 16 kHz SAPI speech showed that a cramped 2-word Vosk grammar `["hey steve", "[unk]"]` caused false positives on `"Hey Steven"` and `"Hey team, stay seated"`. Switching `VoskWakeWordBackend` to full-vocabulary mode (`KaldiRecognizer(model, 16000.0)`) with word-boundary matching and an RMS silence pre-gate achieved `100%` hit rate on `"Hey Steve"`, `"Hey Steve, open Google Chrome"`, and noisy `"Hey Steve"`, with `0` false triggers on `"Hey Steven"`, `"Hey team, stay seated"`, `"Hey Jarvis"`, and unrelated speech.
+- Starting `WakeWordDetector` (loading the model) before opening the PortAudio stream eliminated the startup `ovf=1` overflow observed during early testing.
+
+### Validation performed (Phase 3)
+- `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`: **34/34 tests passed** (12 Phase 1 + 14 Phase 2 + 8 Phase 3).
+- SAPI 16 kHz speech test (`scratch/test_sapi_wakeword.py`): verified true positives, noisy phrase robustness, and false-activation rejection for Vosk (`"hey steve"`) and verified `openWakeWord` (`"hey_jarvis"`).
+- Live mic 8s benchmark (`vosk`): `125` chunks, `avg=0.16 ms` (`max=0.40 ms`) gated silence latency, `1.6%–3.1%` CPU, `168.77 MB` RAM, `0` overflows, `0` drops.
+- Live mic 8s benchmark (`openwakeword` `hey_jarvis`): `154` chunks, `avg=3.12 ms` (`max=10.91 ms`) latency, `4.7%–8.6%` CPU, `181.68 MB` RAM, `0` overflows, `0` drops.
+- Live human voice in a noisy/fan room and multi-minute soak runs require manual execution via `scripts/verify_wake_word.py --listen`.
+
+## Phase 4 handoff
+Subscribe to `WakeWordDetector.add_listener()` or `wait_for_wake_word()`:
+1. On `WakeWordEvent`, capture post-wake command audio from the already-running `AudioEngine.get_audio_chunk()` stream (using silence/VAD endpointing, optionally combined with `event.pre_wake_audio` if needed).
+2. Transcribe the command utterance with `SpeechRecognizer` (Faster-Whisper) and pass the command text to `Assistant.handle(text)`.
+3. Keep `WakeWordDetector` paused or rely on cooldown/state gating while Phase 4 records/executes the spoken command (and handles `"YES"` voice confirmation for sleep/shutdown/restart).

@@ -35,3 +35,29 @@ AUDIO_BUFFER_SECONDS = float(os.getenv("HEY_STEVE_AUDIO_BUFFER_SECONDS", "4.0"))
 AUDIO_QUEUE_MAX_CHUNKS = int(os.getenv("HEY_STEVE_AUDIO_QUEUE_MAX_CHUNKS", "100"))
 AUDIO_DEVICE = _parse_audio_device(os.getenv("HEY_STEVE_AUDIO_DEVICE"))
 
+# Phase 3 - Wake-Word Detection defaults
+MODELS_DIR = DATA_DIR / "models"
+MODELS_DIR.mkdir(parents=True, exist_ok=True)
+DEFAULT_VOSK_MODEL_PATH = MODELS_DIR / "vosk-model-small-en-us-0.15"
+DEFAULT_CUSTOM_WAKE_MODEL_PATH = MODELS_DIR / "hey_steve.onnx"
+
+WAKE_WORD_ENABLED = os.getenv("HEY_STEVE_WAKE_WORD_ENABLED", "true").strip().lower() in {
+    "1", "true", "yes", "on"
+}
+WAKE_WORD_BACKEND = os.getenv("HEY_STEVE_WAKE_WORD_BACKEND", "vosk").strip().lower()
+WAKE_WORD_PHRASE = os.getenv("HEY_STEVE_WAKE_WORD_PHRASE", "hey steve").strip().lower()
+WAKE_WORD_MODEL_PATH = os.getenv("HEY_STEVE_WAKE_WORD_MODEL_PATH") or None
+WAKE_WORD_THRESHOLD = float(os.getenv("HEY_STEVE_WAKE_WORD_THRESHOLD", "0.5"))
+WAKE_WORD_SENSITIVITY = float(os.getenv("HEY_STEVE_WAKE_WORD_SENSITIVITY", "0.5"))
+WAKE_WORD_COOLDOWN_SECONDS = float(os.getenv("HEY_STEVE_WAKE_WORD_COOLDOWN_SECONDS", "2.0"))
+WAKE_WORD_CONSECUTIVE_HITS = int(os.getenv("HEY_STEVE_WAKE_WORD_CONSECUTIVE_HITS", "1"))
+WAKE_WORD_CHUNK_SIZE = int(os.getenv("HEY_STEVE_WAKE_WORD_CHUNK_SIZE", str(AUDIO_CHUNK_SIZE)))
+WAKE_WORD_PRE_WAKE_SECONDS = float(os.getenv("HEY_STEVE_WAKE_WORD_PRE_WAKE_SECONDS", "2.0"))
+WAKE_WORD_VAD_PRE_GATE = os.getenv("HEY_STEVE_WAKE_WORD_VAD_PRE_GATE", "true").strip().lower() in {
+    "1", "true", "yes", "on"
+}
+WAKE_WORD_VAD_RMS_THRESHOLD = float(os.getenv("HEY_STEVE_WAKE_WORD_VAD_RMS_THRESHOLD", "120.0"))
+WAKE_WORD_DEBUG = os.getenv("HEY_STEVE_WAKE_WORD_DEBUG", "false").strip().lower() in {
+    "1", "true", "yes", "on"
+}
+

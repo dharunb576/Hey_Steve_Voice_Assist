@@ -8,5 +8,12 @@ numpy>=1.26.0
 scipy>=1.13.0
 psutil>=5.9.0
 faster-whisper>=1.1.0
+# Phase 3 - Local wake-word detection:
+vosk>=0.3.45
+onnxruntime>=1.17.0
+scikit-learn>=1.4.0
+requests>=2.31.0
+# Install openwakeword on Python 3.12+ Windows with: pip install --no-deps "openwakeword>=0.5.0"
+# openwakeword>=0.5.0
 # Optional .lnk shortcut resolution (os.startfile works without this):
 pywin32>=306; platform_system == "Windows"

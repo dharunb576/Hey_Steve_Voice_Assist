@@ -4,4 +4,6 @@ __pycache__/
 logs/*.log
 data/audio/*
 !data/audio/.gitkeep
+data/models/*
+!data/models/.gitkeep
 *.wav
